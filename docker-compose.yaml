@@ -1,0 +1,53 @@
+services:
+  db:
+    image: mysql:8.4
+    container_name: pharmacy-db
+    restart: always
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-pharmacy_db}
+      MYSQL_USER: ${MYSQL_USER:-pharmacy}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-pharmacy_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
+    ports:
+      - "${DB_HOST_PORT:-3307}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5m
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: pharmacy-server
+    restart: always
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/${MYSQL_DATABASE:-pharmacy_db}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-pharmacy}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-pharmacy_password}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_SHOW_SQL: "false"
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: pharmacy-client
+    restart: always
+    ports:
+      - "3000:80"
+    depends_on:
+      server:
+        condition: service_started
+
+volumes:
+  mysql_data:
